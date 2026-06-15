@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Weather App</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: Arial, sans-serif;
+    background: linear-gradient(135deg, #1a1a2e, #16213e, #0f3460);
+    min-height: 100vh; color: white; padding: 20px;
+  }
+  h1 { text-align: center; margin-bottom: 24px; font-size: 1.8rem; color: #00d4ff; }
+  .search {
+    display: flex; gap: 10px; max-width: 500px; margin: 0 auto 24px;
+  }
+  input {
+    flex: 1; padding: 12px 16px; border-radius: 30px; border: none;
+    font-size: 1rem; background: rgba(255,255,255,0.1);
+    color: white; outline: none;
+  }
+  input::placeholder { color: rgba(255,255,255,0.5); }
+  button {
+    padding: 12px 24px; border-radius: 30px; border: none;
+    background: #00d4ff; color: #000; font-weight: bold;
+    cursor: pointer; font-size: 1rem;
+  }
+  button:hover { opacity: 0.85; }
+  .card {
+    max-width: 500px; margin: 0 auto;
+    background: rgba(255,255,255,0.1);
+    border-radius: 20px; padding: 30px; text-align: center;
+    backdrop-filter: blur(10px);
+    display: none;
+  }
+  .city { font-size: 1.6rem; font-weight: bold; margin-bottom: 4px; }
+  .condition { color: rgba(255,255,255,0.7); margin-bottom: 20px; }
+  .temp { font-size: 5rem; font-weight: 300; color: #00d4ff; }
+  .feels { color: rgba(255,255,255,0.6); margin-top: 4px; margin-bottom: 24px; }
+  .grid {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 12px; text-align: left;
+  }
+  .metric {
+    background: rgba(255,255,255,0.08);
+    border-radius: 12px; padding: 14px;
+  }
+  .metric-label { font-size: 0.72rem; color: rgba(255,255,255,0.5); text-transform: uppercase; letter-spacing: 0.05em; }
+  .metric-value { font-size: 1.3rem; font-weight: bold; margin-top: 4px; }
+  .error { color: #ff6b6b; text-align: center; margin-top: 12px; display: none; }
+  .loading { text-align: center; margin-top: 20px; display: none; color: rgba(255,255,255,0.6); }
+</style>
+</head>
+<body>
+
+<h1>🌤️ Weather Dashboard</h1>
+
+<div class="search">
+  <input type="text" id="cityInput" placeholder="Enter city name..." />
+  <button onclick="getWeather()">Search</button>
+</div>
+
+<p class="error" id="error">City not found. Please try again.</p>
+<p class="loading" id="loading">Loading...</p>
+
+<div class="card" id="card">
+  <div class="city" id="city"></div>
+  <div class="condition" id="condition"></div>
+  <div class="temp" id="temp"></div>
+  <div class="feels" id="feels"></div>
+  <div class="grid">
+    <div class="metric">
+      <div class="metric-label">💧 Humidity</div>
+      <div class="metric-value" id="humidity"></div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">💨 Wind</div>
+      <div class="metric-value" id="wind"></div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">🌡️ Min / Max</div>
+      <div class="metric-value" id="minmax"></div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">☁️ Cloud Cover</div>
+      <div class="metric-value" id="clouds"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  document.getElementById('cityInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') getWeather();
+  });
+
+  async function getWeather() {
+    const city = document.getElementById('cityInput').value.trim();
+    if (!city) return;
+
+    const errorEl   = document.getElementById('error');
+    const loadingEl = document.getElementById('loading');
+    const card      = document.getElementById('card');
+
+    errorEl.style.display   = 'none';
+    card.style.display      = 'none';
+    loadingEl.style.display = 'block';
+
+    try {
+      // Open-Meteo: free, no API key, no CORS issues
+      // Step 1: geocode
+      const geoRes  = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1`);
+      const geoJson = await geoRes.json();
+
+      if (!geoJson.results?.length) throw new Error('City not found');
+      const { name, country, latitude, longitude, timezone } = geoJson.results[0];
+
+      // Step 2: weather
+      const wxRes  = await fetch(
+        `https://api.open-meteo.com/v1/forecast` +
+        `?latitude=${latitude}&longitude=${longitude}` +
+        `&current=temperature_2m,apparent_temperature,relative_humidity_2m,` +
+        `wind_speed_10m,cloud_cover,weather_code` +
+        `&daily=temperature_2m_max,temperature_2m_min` +
+        `&wind_speed_unit=kmh&timezone=${encodeURIComponent(timezone)}&forecast_days=1`
+      );
+      const wxJson = await wxRes.json();
+      const c = wxJson.current;
+      const d = wxJson.daily;
+
+      // Render
+      document.getElementById('city').textContent      = `${name}, ${country}`;
+      document.getElementById('condition').textContent = codeToText(c.weather_code);
+      document.getElementById('temp').textContent      = `${Math.round(c.temperature_2m)}°C`;
+      document.getElementById('feels').textContent     = `Feels like ${Math.round(c.apparent_temperature)}°C`;
+      document.getElementById('humidity').textContent  = `${c.relative_humidity_2m}%`;
+      document.getElementById('wind').textContent      = `${Math.round(c.wind_speed_10m)} km/h`;
+      document.getElementById('minmax').textContent    = `${Math.round(d.temperature_2m_min[0])}° / ${Math.round(d.temperature_2m_max[0])}°`;
+      document.getElementById('clouds').textContent    = `${c.cloud_cover}%`;
+
+      loadingEl.style.display = 'none';
+      card.style.display      = 'block';
+
+    } catch (err) {
+      loadingEl.style.display = 'none';
+      errorEl.style.display   = 'block';
+      errorEl.textContent     = err.message === 'City not found'
+        ? 'City not found. Please try again.'
+        : 'Failed to load. Check your connection.';
+    }
+  }
+
+  function codeToText(code) {
+    if (code === 0)           return '☀️ Clear Sky';
+    if (code <= 2)            return '⛅ Partly Cloudy';
+    if (code === 3)           return '☁️ Overcast';
+    if (code <= 49)           return '🌫️ Foggy';
+    if (code <= 59)           return '🌦️ Drizzle';
+    if (code <= 67)           return '🌧️ Rain';
+    if (code <= 77)           return '❄️ Snow';
+    if (code <= 82)           return '🌧️ Rain Showers';
+    if (code <= 86)           return '🌨️ Snow Showers';
+    return                           '⛈️ Thunderstorm';
+  }
+</script>
+</body>
+</html>
